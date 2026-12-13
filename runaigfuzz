@@ -18,12 +18,12 @@ usage: runaigfuzz [-h][-m][-s][-c][-i] <cmd> [<cmdopt> ...]
   -h  print this command line option summary
   -i  ignore valid output (0 10 20) and skip simulation
 
-  -[acmslSLbj12]   see 'aigfuzz -h'
+  -[acmslSLbBj12]   see 'aigfuzz -h'
 EOF
       exit 0
       ;;
     -i) ign=yes;;
-    -m|-s|-c|-a|-c|-m|-s|-l|-S|-L|-b|-j|-1|-2) opts="$opts $1";;
+    -m|-s|-c|-a|-c|-m|-s|-l|-S|-L|-b|-B|-j|-1|-2) opts="$opts $1";;
     -*) die "invalid option '$1'";;
     *) cmd=$*; break;;
   esac

@@ -37,6 +37,7 @@ struct aigfuzz_opts
   int safety;
   int liveness;
   int bad;
+  int multibad;
   int justice;
   int zero;
 };

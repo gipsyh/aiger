@@ -271,7 +271,7 @@ isposnum (const char * str)
 }
 
 #define USAGE \
-"usage: aigfuzz [-h][-v][-c][-m][-s][-l][-o dst][-r opt][seed]\n" \
+"usage: aigfuzz [-h][-v][-a][-c][-m][-s][-l][-S][-L][-b][-B][-j][-z][-1][-2][-f][-o dst][-r opt][seed]\n" \
 "\n" \
 "An AIG fuzzer to generate random AIGs.\n" \
 "\n" \
@@ -285,6 +285,7 @@ isposnum (const char * str)
 "  -S    only safety no liveness properties\n" \
 "  -L    only liveness no safety properties\n" \
 "  -b    only bad part of safety properties\n" \
+"  -B    multiple bad properties (default: single bad)\n" \
 "  -j    only justice part of liveness properties\n" \
 "  -z    force all latches to be initialized by zero\n" \
 "  -1    only old AIGER version 1 format\n" \
@@ -304,7 +305,7 @@ int
 main (int argc, char ** argv)
 {
   unsigned closure, lit, lits[2], choices[5], nchoices;
-  int i, seed = -1, ok, liveness_only;
+  int i, seed = -1, ok, liveness_only, version1 = 0;
   const char *dst = 0;
   const char *options = 0;
   char comment[120];
@@ -343,12 +344,20 @@ main (int argc, char ** argv)
 	}
       else if (!strcmp (argv[i], "-b"))
 	opts.bad = 1;
+      else if (!strcmp (argv[i], "-B"))
+	{
+	  opts.multibad = 1;
+	  opts.version = 2;
+	}
       else if (!strcmp (argv[i], "-j"))
 	opts.justice = 1;
       else if (!strcmp (argv[i], "-z"))
 	opts.zero = 1;
       else if (!strcmp (argv[i], "-1"))
-        opts.version = 1;
+	{
+	  opts.version = 1;
+	  version1 = 1;
+	}
       else if (!strcmp (argv[i], "-2"))
         opts.version = 2;
       else if (!strcmp (argv[i], "-f"))
@@ -397,6 +406,15 @@ main (int argc, char ** argv)
   if (!opts.safety && opts.bad)
     die ("can not combined '-L' and '-b'");
 
+  if (!opts.safety && opts.multibad)
+    die ("can not combined '-L' and '-B'");
+
+  if (opts.merge && opts.multibad)
+    die ("can not combined '-m' and '-B'");
+
+  if (version1 && opts.multibad)
+    die ("can not combined '-1' and '-B'");
+
   if (!opts.liveness && opts.justice)
     die ("can not combined '-S' and '-j'");
 
@@ -411,7 +429,7 @@ main (int argc, char ** argv)
   aigfuzz_msg (1, "seed %u", rng);
   model = aiger_init ();
 
-  sprintf (comment, "aigfuzz%s%s%s%s%s%s%s%s%s%s%s %d", 
+  sprintf (comment, "aigfuzz%s%s%s%s%s%s%s%s%s%s%s%s %d", 
            opts.combinational ? " -c" : "",
            opts.merge ? " -m" : "",
 	   opts.small ? " -s" : "",
@@ -419,6 +437,7 @@ main (int argc, char ** argv)
 	   !opts.liveness ? " -S" : "",
 	   !opts.safety ? " -L" : "",
 	   opts.bad ? " -b" : "",
+	   opts.multibad ? " -B" : "",
 	   opts.justice ? " -j" : "",
 	   opts.zero ? " -z" : "",
 	   opts.version == 1 ? " -1" : "",
@@ -438,6 +457,7 @@ main (int argc, char ** argv)
     {
       A = model->num_ands;
       if (opts.merge) R = 1;
+      else if (opts.multibad && O >= 2) R = aigfuzz_pick (2, O);
       else R = aigfuzz_pick (1, O);
       aigfuzz_msg (2, "reducing outputs from %u to %u", O, R);
       closure = aigfuzz_pick (0, 99);
@@ -449,8 +469,23 @@ main (int argc, char ** argv)
       aigfuzz_msg (2, "closing gates %u", model->num_ands - A);
     }
 
+  if (opts.version >= 2 && opts.safety)
+    {
+      unsigned min_bad = opts.multibad ? 2 : 1;
+      while (O > 0 && model->num_bad < min_bad)
+	{
+	  unsigned pos = aigfuzz_pick (0, O - 1);
+	  lit = outputs[pos];
+	  outputs[pos] = outputs[--O];
+	  if (lit == 1) lit = 0;
+	  aiger_add_bad (model, lit, 0);
+	  if (!aigfuzz_pick (0, 4))
+	    aiger_add_output (model, lit, 0);
+	}
+    }
+
   choices[nchoices = 0] = 0;
-  if (opts.safety) choices[++nchoices] = 1;
+  if (opts.safety && opts.multibad) choices[++nchoices] = 1;
   if (opts.safety && !opts.bad) choices[++nchoices] = 2;
   if (opts.liveness) choices[++nchoices] = 3;
   if (opts.liveness && !opts.justice) choices[++nchoices] = 4;
